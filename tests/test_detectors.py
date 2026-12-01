@@ -153,7 +153,7 @@ def test_run_detectors_counts_and_is_idempotent(db):
             "VALUES ('manual', '198.51.100.1', 'low', 'criado a mao')"
         )
 
-    expected = {"brute_force": 1, "suspicious_ip": 1, "odd_hour": 1}
+    expected = {"brute_force": 1, "suspicious_ip": 1, "odd_hour": 1, "honeypot_intrusion": 0}
     assert run_detectors() == expected
     assert run_detectors() == expected  # rodar de novo nao duplica alertas
 
@@ -169,3 +169,4 @@ def test_honeypot_login_does_not_hide_suspicious_ip_nor_trigger_odd_hour(db):
     insert(db, rows)
     assert run(db, detect_suspicious_ips) == 1
     assert run(db, detect_odd_hours) == 0
+

@@ -1,4 +1,14 @@
-﻿from .db import get_connection
+from .db import get_connection
+
+
+def _insert_alert(cur, alert_type, ip, severity, description):
+    cur.execute(
+        """
+        INSERT INTO alerts (alert_type, source_ip, severity, description)
+        VALUES (%s, %s, %s, %s)
+        """,
+        (alert_type, ip, severity, description),
+    )
 
 
 def detect_brute_force(cur):
@@ -30,15 +40,9 @@ def detect_brute_force(cur):
         severity = "high" if failures >= 20 else "medium"
         description = (
             f"{failures} tentativas de login em uma janela de "
-            f"5 minutos. Possível ataque de força bruta."
+            f"5 minutos. Poss\u00edvel ataque de for\u00e7a bruta."
         )
-        cur.execute(
-            """
-            INSERT INTO alerts (alert_type, source_ip, severity, description)
-            VALUES (%s, %s, %s, %s)
-            """,
-            ("brute_force", ip, severity, description),
-        )
+        _insert_alert(cur, "brute_force", ip, severity, description)
 
     return len(results)
 
@@ -69,15 +73,9 @@ def detect_suspicious_ips(cur):
         severity = "high" if usernames >= 4 else "medium"
         description = (
             f"{failures} falhas de login, tentando acessar "
-            f"{usernames} nomes de usuário diferentes, sem login bem-sucedido."
+            f"{usernames} nomes de usu\u00e1rio diferentes, sem login bem-sucedido."
         )
-        cur.execute(
-            """
-            INSERT INTO alerts (alert_type, source_ip, severity, description)
-            VALUES (%s, %s, %s, %s)
-            """,
-            ("suspicious_ip", ip, severity, description),
-        )
+        _insert_alert(cur, "suspicious_ip", ip, severity, description)
 
     return len(results)
 
@@ -103,15 +101,37 @@ def detect_odd_hours(cur):
     for ip, successes in results:
         description = (
             f"{successes} login(s) bem-sucedido(s) "
-            f"em horário incomum (entre 22h e 6h)."
+            f"em hor\u00e1rio incomum (entre 22h e 6h)."
         )
-        cur.execute(
-            """
-            INSERT INTO alerts (alert_type, source_ip, severity, description)
-            VALUES (%s, %s, %s, %s)
-            """,
-            ("odd_hour", ip, "medium", description),
+        _insert_alert(cur, "odd_hour", ip, "medium", description)
+
+    return len(results)
+
+
+def detect_honeypot_intrusions(cur):
+    """Sessao do Cowrie em que o atacante entrou e executou comandos."""
+    sql = """
+        SELECT
+            host(source_ip) AS ip,
+            session_id,
+            COUNT(*) FILTER (WHERE event_type = 'command') AS commands
+        FROM cowrie_events
+        WHERE session_id IS NOT NULL
+        GROUP BY source_ip, session_id
+        HAVING bool_or(event_type = 'honeypot_login')
+           AND COUNT(*) FILTER (WHERE event_type = 'command') >= 1
+        ORDER BY source_ip, session_id;
+    """
+
+    cur.execute(sql)
+    results = cur.fetchall()
+
+    for ip, session, commands in results:
+        description = (
+            f"Sess\u00e3o {session}: o atacante entrou no honeypot e "
+            f"executou {commands} comando(s)."
         )
+        _insert_alert(cur, "honeypot_intrusion", ip, "high", description)
 
     return len(results)
 
@@ -124,18 +144,21 @@ def run_detectors():
                 WHERE alert_type IN (
                     'brute_force',
                     'suspicious_ip',
-                    'odd_hour'
+                    'odd_hour',
+                    'honeypot_intrusion'
                 );
             """)
 
             brute = detect_brute_force(cur)
             suspicious = detect_suspicious_ips(cur)
             odd = detect_odd_hours(cur)
+            intrusion = detect_honeypot_intrusions(cur)
 
     return {
         "brute_force": brute,
         "suspicious_ip": suspicious,
         "odd_hour": odd,
+        "honeypot_intrusion": intrusion,
     }
 
 

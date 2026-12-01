@@ -38,6 +38,11 @@ PostgreSQL (alerts)
    +----> Dashboard (Streamlit)
 ```
 
+## Logs do Cowrie
+
+Além do `auth.log`, o Sentinel importa o `cowrie.json` do honeypot [Cowrie](https://github.com/cowrie/cowrie), com um objeto JSON por linha. O formato é detectado automaticamente: `sentinel import data/samples/cowrie.json`.
+
+No Cowrie, um login "bem-sucedido" significa que o honeypot aceitou a senha do atacante. Por isso esse evento é gravado como `honeypot_login`, e não como `login_success`: assim ele não esconde IPs suspeitos nem gera alertas de horário incomum. O dashboard mostra as senhas e os comandos mais usados e as sessões dos atacantes.
 ## Detectores
 
 | Alerta | Regra |
@@ -79,7 +84,7 @@ docker compose exec app sentinel detect
 | `sentinel import <arquivo>` | Importa um log para o banco |
 | `sentinel detect` | Roda os detectores e grava os alertas |
 | `sentinel alerts` | Lista os alertas |
-| `python -m armadillo_sentinel.reports [--csv]` | Relatórios estatísticos, com exportação opcional em CSV |
+| `sentinel report [--csv]` | Relatórios estatísticos, com exportação opcional em CSV |
 
 Para gerar outro log de exemplo:
 
@@ -123,9 +128,11 @@ docker-compose.yml
 - [x] Relatórios e dashboard
 - [x] Docker Compose
 - [x] Testes automatizados (pytest)
-- [ ] Adaptador para logs JSON do Cowrie (honeypot SSH)
+- [x] Adaptador para logs JSON do Cowrie (honeypot SSH)
 - [ ] Demo pública com dados fictícios
 
 ## Licença
 
 MIT
+
+

@@ -85,3 +85,34 @@ with right:
     st.subheader("Usuários mais visados")
     ranking(reports["usuarios_mais_visados"])
 
+
+
+from armadillo_sentinel.cowrie_reports import build_cowrie_reports
+
+
+@st.cache_data(ttl=30)
+def load_cowrie():
+    return build_cowrie_reports()
+
+
+st.divider()
+st.header("Honeypot (Cowrie)")
+try:
+    cowrie = load_cowrie()
+except Exception as exc:
+    st.warning(f"Vis\u00e3o do Cowrie indispon\u00edvel: {exc}")
+    cowrie = None
+
+if cowrie is not None:
+    if cowrie["sessoes"].empty:
+        st.info("Nenhum evento do Cowrie importado. Use 'sentinel import' com um arquivo cowrie.json.")
+    else:
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Senhas mais tentadas")
+            st.dataframe(cowrie["top_senhas"], hide_index=True)
+        with right:
+            st.subheader("Comandos mais executados")
+            st.dataframe(cowrie["top_comandos"], hide_index=True)
+        st.subheader("Sess\u00f5es")
+        st.dataframe(cowrie["sessoes"], hide_index=True)

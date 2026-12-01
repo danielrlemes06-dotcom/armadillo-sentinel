@@ -24,3 +24,11 @@ CREATE INDEX IF NOT EXISTS idx_events_type ON log_events (event_type);
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_events_dedup
     ON log_events (source, event_time, md5(raw_line));
+
+CREATE OR REPLACE VIEW cowrie_events AS
+SELECT id, event_time, source_ip, username, event_type,
+       CASE WHEN source = 'cowrie' THEN raw_line::jsonb ->> 'password' END AS password,
+       CASE WHEN source = 'cowrie' THEN raw_line::jsonb ->> 'input'    END AS command,
+       CASE WHEN source = 'cowrie' THEN raw_line::jsonb ->> 'session'  END AS session_id
+FROM log_events
+WHERE source = 'cowrie';
