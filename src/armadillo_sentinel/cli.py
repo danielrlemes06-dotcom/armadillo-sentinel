@@ -21,6 +21,41 @@ def _export_csv(reports, out_dir="reports"):
     print(f"\nCSVs salvos em {out}/")
 
 
+def _demo(data_dir: Path = Path("data/samples")):
+    """Importa exemplos, roda detectores e imprime resumo. Idempotente."""
+    auth_log = data_dir / "auth.log"
+    cowrie_log = data_dir / "cowrie.json"
+
+    print("=== ARMADILLO SENTINEL DEMO ===")
+    print(f"Importando {auth_log}...")
+    events = parse_file(auth_log)
+    total_auth = insert_events(events)
+    print(f"  {total_auth} eventos importados")
+
+    print(f"Importando {cowrie_log}...")
+    events = parse_file(cowrie_log)
+    total_cowrie = insert_events(events)
+    print(f"  {total_cowrie} eventos importados")
+
+    print("\nRodando detectores...")
+    results = run_detectors()
+
+    print("\n=== RESUMO DOS ALERTAS ===")
+    for name, total in results.items():
+        print(f"  {name}: {total}")
+    total_alerts = sum(results.values())
+    print(f"  Total: {total_alerts}")
+
+    if total_alerts > 0:
+        print("\n=== DETALHES ===")
+        alerts = list_alerts()
+        for alert in alerts:
+            alert_type, ip, severity, description, created_at = alert
+            print(f"  [{severity.upper()}] {alert_type} - {ip}: {description}")
+
+    return total_alerts
+
+
 def main():
     ap = argparse.ArgumentParser(prog="sentinel")
     ap.add_argument("--version", action="version", version=f"sentinel {__version__}")
@@ -37,6 +72,8 @@ def main():
     rep.add_argument(
         "--csv", action="store_true", help="Exporta os relat\u00f3rios para a pasta reports/"
     )
+
+    sub.add_parser("demo", help="Importa exemplos, roda detectores e mostra resumo (idempotente)")
 
     args = ap.parse_args()
 
@@ -83,6 +120,9 @@ def main():
             _print_reports(cowrie, COWRIE_TITLES)
         if args.csv:
             _export_csv({**reports, **cowrie})
+
+    elif args.command == "demo":
+        _demo()
 
 
 if __name__ == "__main__":
