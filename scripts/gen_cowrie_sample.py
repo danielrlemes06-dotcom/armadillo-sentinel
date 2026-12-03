@@ -10,7 +10,7 @@ PASSWORDS = ["123456", "admin", "password", "root", "toor", "qwerty"]
 
 
 def sid():
-    return "%012x" % random.getrandbits(48)
+    return f"{random.getrandbits(48):012x}"
 
 
 def emit(ts, ip, session, eventid, **extra):

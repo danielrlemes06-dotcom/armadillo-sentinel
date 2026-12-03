@@ -1,6 +1,7 @@
 import argparse
 from pathlib import Path
 
+from . import __version__
 from .db import insert_events
 from .detectors import list_alerts, run_detectors
 from .parser import parse_file
@@ -22,6 +23,7 @@ def _export_csv(reports, out_dir="reports"):
 
 def main():
     ap = argparse.ArgumentParser(prog="sentinel")
+    ap.add_argument("--version", action="version", version=f"sentinel {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
 
     imp = sub.add_parser("import", help="Importa logs para o banco")
