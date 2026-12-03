@@ -121,6 +121,15 @@ docker-compose.yml
 - O container da aplicação roda com usuário sem privilégios.
 - Os dados de exemplo são fictícios.
 
+## Limitações
+
+- O syslog não traz o ano: o parser usa o ano atual (ou o valor de `--year`).
+- Os horários dos logs são tratados como UTC, sem conversão de fuso.
+- Os limites dos detectores (10 falhas, janela de 5 minutos, horário entre 6h e 22h) estão fixos no SQL.
+- O alerta `odd_hour` gera falsos positivos quando um administrador legítimo acessa fora do horário.
+- O dashboard não tem autenticação: ele escuta só em `127.0.0.1` e não deve ser exposto à internet.
+- Os alertas são recalculados ao rodar `sentinel detect`, não em tempo real.
+
 ## Roadmap
 
 - [x] Importação com deduplicação

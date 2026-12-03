@@ -14,6 +14,7 @@ COLUMNS = (
 
 def get_connection():
     # timezone fixo em UTC: o horario gravado e o mesmo horario lido
+    # connect_timeout evita espera infinita se o banco nao responder
     return psycopg2.connect(
         host=os.getenv("POSTGRES_HOST", "localhost"),
         port=os.getenv("POSTGRES_PORT", "5432"),
@@ -21,6 +22,7 @@ def get_connection():
         user=os.getenv("POSTGRES_USER", "sentinel"),
         password=os.getenv("POSTGRES_PASSWORD"),
         options="-c timezone=UTC",
+        connect_timeout=10,
     )
 
 

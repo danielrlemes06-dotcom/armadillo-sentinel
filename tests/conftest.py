@@ -25,6 +25,7 @@ def pg_schema():
     except psycopg2.OperationalError:
         pytest.skip("PostgreSQL indisponivel: testes de banco ignorados")
     admin.autocommit = True
+    # timeout ja vem do get_connection (connect_timeout=10)
     with admin.cursor() as cur:
         cur.execute(f"DROP SCHEMA IF EXISTS {TEST_SCHEMA} CASCADE")
         cur.execute(f"CREATE SCHEMA {TEST_SCHEMA}")
