@@ -1,134 +1,165 @@
 ﻿# Armadillo Sentinel
 
 ![tests](https://github.com/danielrlemes06-dotcom/armadillo-sentinel/actions/workflows/tests.yml/badge.svg)
+![license](https://img.shields.io/badge/license-MIT-green.svg)
+![python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
+![docker](https://img.shields.io/badge/docker-ready-blue.svg)
+![postgres](https://img.shields.io/badge/postgresql-16-blue.svg)
 
-Analisador de logs de autenticação que identifica comportamentos suspeitos: tentativas excessivas de login (força bruta), IPs suspeitos e acessos em horários incomuns. Os eventos ficam em PostgreSQL e o resultado aparece em relatórios estatísticos e num dashboard.
+Analisador de logs de autenticação SSH que detecta força bruta, IPs suspeitos, acessos em horário incomum e invasões em honeypot Cowrie. Dados em PostgreSQL, relatórios em Pandas, dashboard em Streamlit.
 
 ![Dashboard do Armadillo Sentinel](docs/img/dashboard.png)
 
-> Os dados do print são fictícios: vêm de um log de exemplo gerado por script, com IPs das faixas reservadas para documentação.
+> **Dados de exemplo são sintéticos**: gerados por script, usam IPs das faixas reservadas para documentação (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). Não são logs reais.
+
+[English version →](README.en.md)
+
+---
+
+## Por que existe
+
+A maioria dos servidores expostos na internet recebe tentativas de login SSH automatizadas o tempo todo. Ferramentas como fail2ban bloqueiam, mas não dão visibilidade do que está acontecendo: quem atacou, quantas tentativas, quais usuários foram testados, se alguém entrou em horário estranho, ou o que um invasor fez dentro de um honeypot.
+
+O Armadillo Sentinel preenche essa lacuna: importa logs, roda detectores em SQL puro, guarda alertas no banco e mostra tudo num dashboard. É leve, roda em Docker e o código cabe na cabeça.
+
+---
 
 ## Funcionalidades
 
-- Importação de logs `auth.log` (formato syslog do SSH), sem duplicar eventos ao reimportar
-- Detecção de força bruta, IPs suspeitos e logins em horário incomum, com alertas gravados no banco
-- Relatórios estatísticos com Pandas (top IPs, usuários mais visados, falhas por hora e por dia), exportáveis em CSV
-- Dashboard web com Streamlit
-- Execução padronizada com Docker Compose
+- **Importação idempotente** de `auth.log` (syslog SSH) e `cowrie.json` (honeypot Cowrie) — reimportar não duplica eventos
+- **4 detectores** rodando direto no PostgreSQL: força bruta, IP suspeito, horário incomum, invasão no honeypot
+- **Relatórios estatísticos** com Pandas: top IPs, usuários mais visados, falhas por hora/dia, exportação CSV
+- **Dashboard web** (Streamlit) com métricas, gráficos e tabelas coloridas por severidade
+- **Docker Compose** para subir banco + app com um comando
+- **CLI** simples: `sentinel import`, `detect`, `alerts`, `report`, `demo`
+
+---
 
 ## Como funciona
 
-```text
-auth.log
-   |
-   v
-Parser
-   |
-   v
-PostgreSQL (log_events)
-   |
-   v
-Detectores de segurança
-   |
-   v
-PostgreSQL (alerts)
-   |
-   +----> Relatórios estatísticos (Pandas)
-   |
-   +----> Dashboard (Streamlit)
+```mermaid
+flowchart LR
+    A[auth.log / cowrie.json] --> B[Parser]
+    B --> C[(PostgreSQL: log_events)]
+    C --> D[Detectores SQL]
+    D --> E[(PostgreSQL: alerts)]
+    E --> F[Relatórios Pandas]
+    E --> G[Dashboard Streamlit]
+    F --> H[CSV opcional]
 ```
 
-## Logs do Cowrie
+---
 
-Além do `auth.log`, o Sentinel importa o `cowrie.json` do honeypot [Cowrie](https://github.com/cowrie/cowrie), com um objeto JSON por linha. O formato é detectado automaticamente: `sentinel import data/samples/cowrie.json`.
-
-No Cowrie, um login "bem-sucedido" significa que o honeypot aceitou a senha do atacante. Por isso esse evento é gravado como `honeypot_login`, e não como `login_success`: assim ele não esconde IPs suspeitos nem gera alertas de horário incomum. O dashboard mostra as senhas e os comandos mais usados e as sessões dos atacantes.
 ## Detectores
 
-| Alerta | Regra |
-|---|---|
-| `brute_force` | Muitas falhas de login do mesmo IP numa janela de 5 minutos |
-| `suspicious_ip` | IP com muitas falhas, várias contas testadas e nenhum login bem-sucedido |
-| `odd_hour` | Login bem-sucedido entre 22h e 6h |
+| Alerta | Regra | Limiar | Severidade |
+|--------|-------|--------|------------|
+| `brute_force` | Falhas de login do mesmo IP em janela deslizante de 5 min | ≥ 10 falhas | `high` ≥ 20, `medium` 10–19 |
+| `suspicious_ip` | IP com muitas falhas, vários usuários testados, **zero** logins bem-sucedidos | ≥ 10 falhas | `high` ≥ 4 usuários distintos, `medium` < 4 |
+| `odd_hour` | Login bem-sucedido fora do horário comercial (UTC) | Qualquer sucesso | `medium` (fixo) |
+| `honeypot_intrusion` | Sessão Cowrie com `honeypot_login` **e** ≥ 1 comando executado | ≥ 1 comando | `high` (fixo) |
 
-Os limites ficam no topo de `src/armadillo_sentinel/detectors.py`. Os horários do log são tratados como UTC.
+> Os limiares estão no SQL dentro de `src/armadillo_sentinel/detectors.py`. Horários são tratados como UTC.
 
-## Como rodar (Docker)
+---
 
-Pré-requisito: Docker com Compose (por exemplo, Docker Desktop).
+## Início rápido
 
 ```bash
 git clone https://github.com/danielrlemes06-dotcom/armadillo-sentinel.git
 cd armadillo-sentinel
 cp .env.example .env
+# Edite .env e troque POSTGRES_PASSWORD por algo seguro
 docker compose up -d --build
-docker compose exec app sentinel import data/samples/auth.log
-docker compose exec app sentinel detect
+docker compose exec app sentinel demo
+# Abra http://localhost:8501
 ```
 
-Abra http://localhost:8501 para ver o dashboard.
+O comando `sentinel demo` importa os dois arquivos de exemplo (`data/samples/auth.log` e `data/samples/cowrie.json`), roda os detectores e imprime um resumo. Deve mostrar **9 alertas** no total (2 brute_force, 4 suspicious_ip, 1 odd_hour, 2 honeypot_intrusion).
 
-## Usando seus próprios logs
+---
 
-Coloque o arquivo em `data/raw/` (pasta ignorada pelo Git) e importe:
+## Comandos do CLI
+
+| Comando | Descrição |
+|---------|-----------|
+| `sentinel import <arquivo> [--year ANO]` | Importa log para o banco (deduplicado) |
+| `sentinel detect` | Executa os 4 detectores e grava alertas |
+| `sentinel alerts` | Lista alertas ordenados por severidade |
+| `sentinel report [--csv]` | Mostra relatórios; `--csv` exporta para `reports/` |
+| `sentinel demo` | Importa exemplos + roda detectores + resumo (idempotente) |
+| `sentinel --version` | Mostra a versão do pacote |
+
+---
+
+## Logs do Cowrie
+
+O Sentinel importa `cowrie.json` (um JSON por linha) do honeypot [Cowrie](https://github.com/cowrie/cowrie). O formato é detectado automaticamente pelo parser.
+
+No Cowrie, um login "bem-sucedido" significa que o honeypot **aceitou a senha do atacante**. Por isso esse evento vira `honeypot_login` (não `login_success`), evitando que ele oculte IPs suspeitos ou gere alertas de horário incomum. O dashboard mostra: senhas mais tentadas, comandos mais executados e sessões dos atacantes.
+
+---
+
+## Testes
 
 ```bash
-docker compose exec app sentinel import data/raw/meu_auth.log
-docker compose exec app sentinel detect
-```
+# Só testes sem banco (rápidos)
+pytest tests/test_parser.py tests/test_cowrie.py -q
 
-## Comandos
-
-| Comando | O que faz |
-|---|---|
-| `sentinel import <arquivo>` | Importa um log para o banco |
-| `sentinel detect` | Roda os detectores e grava os alertas |
-| `sentinel alerts` | Lista os alertas |
-| `sentinel report [--csv]` | Relatórios estatísticos, com exportação opcional em CSV |
-
-Para gerar outro log de exemplo:
-
-```bash
-python scripts/gen_sample_log.py
-```
-
-## Desenvolvimento local
-
-```bash
+# Todos (precisa do PostgreSQL rodando)
 docker compose up -d db
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .
-streamlit run src/armadillo_sentinel/dashboard.py
+pytest -q -rs
 ```
+
+No GitHub Actions o PostgreSQL sobe via `services:` e todos os testes passam (57 testes).
+
+---
 
 ## Estrutura
 
 ```text
-src/armadillo_sentinel/   parser, db, detectors, reports, dashboard, cli
-sql/schema.sql            tabelas log_events e alerts
-scripts/                  gerador de log de exemplo
-data/samples/             log de exemplo (fictício)
-docs/img/                 imagens do README
+src/armadillo_sentinel/
+  cli.py              # CLI sentinel
+  db.py               # Conexão PostgreSQL + insert deduplicado
+  parser.py           # Parser syslog (auth.log)
+  cowrie.py           # Parser JSON (cowrie.json)
+  detectors.py        # 4 detectores em SQL
+  reports.py          # Relatórios gerais (Pandas)
+  cowrie_reports.py   # Relatórios Cowrie (Pandas)
+  dashboard.py        # Dashboard Streamlit
+sql/schema.sql        # Tabelas log_events, alerts, view cowrie_events
+scripts/
+  gen_sample_log.py   # Gera data/samples/auth.log
+  gen_cowrie_sample.py # Gera data/samples/cowrie.json
+data/samples/         # Logs de exemplo (sintéticos, ignorados pelo Git)
+docs/img/             # dashboard.png
 Dockerfile
 docker-compose.yml
+pyproject.toml
 ```
+
+---
 
 ## Segurança
 
-- O `.env` não é versionado; use o `.env.example` como modelo.
-- Banco e dashboard escutam apenas em `127.0.0.1`.
-- O container da aplicação roda com usuário sem privilégios.
-- Os dados de exemplo são fictícios.
+- O `.env` **não é versionado**; use `.env.example` como modelo e troque a senha
+- Banco (5432) e dashboard (8501) escutam **apenas em `127.0.0.1`** — não exponha à internet
+- Container da aplicação roda com **usuário não-root** (`sentinel`)
+- Dados de exemplo são **sintéticos** (faixas de documentação RFC 5737)
+- Senha padrão no `.env.example` é insegura — **troque antes de usar**
+
+---
 
 ## Limitações
 
-- O syslog não traz o ano: o parser usa o ano atual (ou o valor de `--year`).
-- Os horários dos logs são tratados como UTC, sem conversão de fuso.
-- Os limites dos detectores (10 falhas, janela de 5 minutos, horário entre 6h e 22h) estão fixos no SQL.
-- O alerta `odd_hour` gera falsos positivos quando um administrador legítimo acessa fora do horário.
-- O dashboard não tem autenticação: ele escuta só em `127.0.0.1` e não deve ser exposto à internet.
-- Os alertas são recalculados ao rodar `sentinel detect`, não em tempo real.
+- O syslog não traz o ano: o parser usa o ano atual (ou o valor de `--year`)
+- Os horários dos logs são tratados como UTC, sem conversão de fuso horário
+- Os limiares dos detectores (10 falhas, janela de 5 min, horário 22h–6h UTC) estão fixos no SQL
+- O alerta `odd_hour` gera falsos positivos quando um admin legítimo acessa fora do horário
+- O dashboard **não tem autenticação**: escuta só em `127.0.0.1`, não exponha à internet
+- Alertas são recalculados ao rodar `sentinel detect`, não em tempo real
+
+---
 
 ## Roadmap
 
@@ -139,9 +170,13 @@ docker-compose.yml
 - [x] Testes automatizados (pytest)
 - [x] Adaptador para logs JSON do Cowrie (honeypot SSH)
 - [ ] Demo pública com dados fictícios
+- [ ] API REST para integração com SIEM/SOAR
+- [ ] Particionamento de `log_events` para retenção longa
 
-## Licença
+---
 
-MIT
+## Autor e Licença
 
+**Daniel Lemes** — <!-- TODO: link do LinkedIn -->
 
+Licença MIT — veja o arquivo [LICENSE](LICENSE).
