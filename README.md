@@ -132,11 +132,24 @@ scripts/
   gen_sample_log.py   # Gera data/samples/auth.log
   gen_cowrie_sample.py # Gera data/samples/cowrie.json
 data/samples/         # Logs de exemplo (sintéticos, ignorados pelo Git)
-docs/img/             # dashboard.png
+docs/
+  img/                # dashboard.png
+  DECISIONS.md        # Decisões de arquitetura (6 decisões)
 Dockerfile
 docker-compose.yml
 pyproject.toml
+CHANGELOG.md          # Histórico de versões (Keep a Changelog)
+SECURITY.md           # Política de segurança
+LICENSE               # Licença MIT
 ```
+
+---
+
+## Documentação adicional
+
+- [CHANGELOG.md](CHANGELOG.md) — Histórico de versões
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Decisões de arquitetura (6 decisões com justificativa)
+- [SECURITY.md](SECURITY.md) — Política de segurança e relato de vulnerabilidades
 
 ---
 
@@ -177,6 +190,6 @@ pyproject.toml
 
 ## Autor e Licença
 
-**Daniel Lemes** — <!-- TODO: link do LinkedIn -->
+**Daniel Lemes** — [LinkedIn](https://www.linkedin.com/in/daniel-lemes-527814379)
 
 Licença MIT — veja o arquivo [LICENSE](LICENSE).
