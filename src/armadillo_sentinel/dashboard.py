@@ -1,7 +1,10 @@
-﻿import pandas as pd
-import streamlit as st
-import altair as alt
+﻿from importlib.metadata import version as pkg_version
 
+import altair as alt
+import pandas as pd
+import streamlit as st
+
+from armadillo_sentinel.cowrie_reports import build_cowrie_reports
 from armadillo_sentinel.db import get_connection
 from armadillo_sentinel.reports import build_reports, fetch_df
 
@@ -150,9 +153,6 @@ with right:
     ranking(reports["usuarios_mais_visados"])
 
 
-from armadillo_sentinel.cowrie_reports import build_cowrie_reports
-
-
 @st.cache_data(ttl=30)
 def load_cowrie():
     return build_cowrie_reports()
@@ -185,8 +185,6 @@ if cowrie is not None:
 
 
 # Rodapé com versão e link do repositório
-from importlib.metadata import version as pkg_version
-
 try:
     ver = pkg_version("armadillo-sentinel")
 except Exception:
