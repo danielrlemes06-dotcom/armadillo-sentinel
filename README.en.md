@@ -56,7 +56,7 @@ flowchart LR
 |-------|------|-----------|----------|
 | `brute_force` | Failed logins from same IP in 5-min sliding window | ≥ 10 failures | `high` ≥ 20, `medium` 10–19 |
 | `suspicious_ip` | IP with many failures, multiple usernames tried, **zero** successful logins | ≥ 10 failures | `high` ≥ 4 distinct users, `medium` < 4 |
-| `odd_hour` | Successful login outside business hours (UTC) | Any success | `medium` (fixed) |
+| `odd_hour` | Successful login between 22:00 and 06:00 (UTC) | Any success | `medium` (fixed) |
 | `honeypot_intrusion` | Cowrie session with `honeypot_login` **and** ≥ 1 command executed | ≥ 1 command | `high` (fixed) |
 
 > Thresholds are in the SQL inside `src/armadillo_sentinel/detectors.py`. Times are treated as UTC.
@@ -76,6 +76,11 @@ docker compose exec app sentinel demo
 ```
 
 The `sentinel demo` command imports both sample files (`data/samples/auth.log` and `data/samples/cowrie.json`), runs detectors, and prints a summary. Should show **9 alerts** total (2 brute_force, 4 suspicious_ip, 1 odd_hour, 2 honeypot_intrusion).
+
+### Troubleshooting
+
+- **`password authentication failed for user "sentinel"`**: the database volume was created with a different password from your `.env`. In a test setup, run `docker compose down -v` (this deletes the local database data) and start again with `docker compose up -d --build`.
+- **Docker "cannot connect" errors**: open Docker Desktop and wait for the engine to start.
 
 ---
 
@@ -111,7 +116,7 @@ docker compose up -d db
 pytest -q -rs
 ```
 
-GitHub Actions spins up PostgreSQL via `services:` and all 57 tests pass.
+GitHub Actions spins up PostgreSQL via `services:` and all tests pass.
 
 ---
 
@@ -131,7 +136,7 @@ sql/schema.sql        # Tables log_events, alerts, view cowrie_events
 scripts/
   gen_sample_log.py   # Generates data/samples/auth.log
   gen_cowrie_sample.py # Generates data/samples/cowrie.json
-data/samples/         # Sample logs (synthetic, gitignored)
+data/samples/         # Sample logs (synthetic, committed)
 docs/
   img/                # dashboard.png
   DECISIONS.md        # Architecture decisions (6 decisions)

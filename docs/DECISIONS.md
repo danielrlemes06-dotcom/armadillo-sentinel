@@ -8,7 +8,7 @@ Documento curto com as 6 decisões principais do Armadillo Sentinel, cada uma co
 
 **Decisão:** Os 4 detectores (brute_force, suspicious_ip, odd_hour, honeypot_intrusion) são implementados como queries SQL dentro de `src/armadillo_sentinel/detectors.py`, rodando direto no PostgreSQL.
 
-**Por que:** Mantém a lógica de detecção próxima dos dados, evita transferir milhões de linhas para Python, aproveita índices e janelas do PostgreSQL, e torna os detectores auditáveis e versionáveis no próprio banco.
+**Por que:** Mantém a lógica de detecção próxima dos dados, evita transferir milhões de linhas para Python, aproveita índices e janelas do PostgreSQL, e mantém as regras legíveis e versionadas em `detectors.py`.
 
 **Alternativa descartada:** Detectores em Python (Pandas/itertools). Exigiria carregar dados em memória, seria mais lento em volumes maiores e dificultaria manutenção das regras por quem conhece SQL.
 
@@ -16,11 +16,11 @@ Documento curto com as 6 decisões principais do Armadillo Sentinel, cada uma co
 
 ## 2. Deduplicação por `md5(raw_line)`
 
-**Decisão:** A tabela `log_events` tem índice único em `raw_line_hash` (md5 da linha original). Reimportar o mesmo arquivo não duplica eventos.
+**Decisão:** A tabela `log_events` tem índice único em `(source, event_time, md5(raw_line))`, e a inserção usa `ON CONFLICT DO NOTHING`. Reimportar o mesmo arquivo não duplica eventos.
 
-**Por que:** Garante idempotência simples e confiável sem precisar de chaves compostas complexas. O hash da linha crua captura exatamente o que veio do log.
+**Por que:** Garante idempotência simples: a linha crua identifica o evento, `source` separa as origens e o `md5` mantém o índice pequeno.
 
-**Alternativa descartada:** Chave única composta `(source_ip, timestamp, event_type, username)`. Frágil: variações de formatação no syslog (espaços, pid) criariam duplicatas.
+**Alternativa descartada:** Chave única composta `(source_ip, timestamp, event_type, username)`. Descartada porque dois eventos legítimos no mesmo segundo (mesmo IP, tipo e usuário) seriam tratados como duplicata e um deles se perderia.
 
 ---
 
@@ -36,21 +36,21 @@ Documento curto com as 6 decisões principais do Armadillo Sentinel, cada uma co
 
 ## 4. Horários em UTC
 
-**Decisão:** Todos os timestamps são armazenados e processados como UTC. O parser assume UTC; os detectores usam janelas UTC (ex.: odd_hour = 22h–6h UTC).
+**Decisão:** Todos os timestamps são armazenados e processados como UTC (coluna `TIMESTAMPTZ` e sessão do banco com `timezone=UTC`). O parser assume UTC; os detectores usam janelas UTC (ex.: odd_hour = 22h–6h UTC).
 
 **Por que:** Logs SSH (syslog) não trazem fuso horário. Assumir UTC evita ambiguidade, funciona em servidores em qualquer fuso, e é o padrão de sistemas distribuídos.
 
-**Alternativa descartada:** Converter para fuso local do servidor ou usar `TIMESTAMPTZ` com offset. Exigiria configuração extra, falharia em containers sem `/etc/localtime`, e criaria inconsistência entre deploys.
+**Alternativa descartada:** Converter para o fuso local do servidor ou inferir o fuso de cada log. Exigiria configuração extra, falharia em containers sem `/etc/localtime`, e criaria inconsistência entre deploys.
 
 ---
 
 ## 5. Schema `sentinel_test` isolado nos testes
 
-**Decisão:** Testes de integração usam schema `sentinel_test` com `SET search_path TO sentinel_test, public` via patch em `conftest.py`. O schema real (`public`) fica intocado.
+**Decisão:** Os testes de integração rodam num schema próprio (`sentinel_test`), criado a partir de `sql/schema.sql` no início da sessão e removido no fim. O `conftest.py` aponta as conexões dos testes para ele (`search_path`), e o schema real (`public`) fica intocado.
 
-**Por que:** Permite rodar testes paralelos sem colisão, garante limpeza total entre testes (`TRUNCATE ... CASCADE` no schema de teste), e evita poluir dados de desenvolvimento.
+**Por que:** Evita poluir os dados de desenvolvimento, testa o próprio `sql/schema.sql` e permite limpar o estado entre testes com `TRUNCATE`.
 
-**Alternativa descartada:** Banco de dados separado por teste (caro, lento) ou transações com rollback (não funciona com `TRUNCATE`/`DROP` em alguns casos, e detectores usam CTEs que escapam do rollback).
+**Alternativa descartada:** Banco de dados separado por teste (lento) ou transações com rollback (os módulos abrem as próprias conexões, então o rollback de uma transação do teste não as alcançaria).
 
 ---
 

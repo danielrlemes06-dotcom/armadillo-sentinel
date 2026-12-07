@@ -56,7 +56,7 @@ flowchart LR
 |--------|-------|--------|------------|
 | `brute_force` | Falhas de login do mesmo IP em janela deslizante de 5 min | ≥ 10 falhas | `high` ≥ 20, `medium` 10–19 |
 | `suspicious_ip` | IP com muitas falhas, vários usuários testados, **zero** logins bem-sucedidos | ≥ 10 falhas | `high` ≥ 4 usuários distintos, `medium` < 4 |
-| `odd_hour` | Login bem-sucedido fora do horário comercial (UTC) | Qualquer sucesso | `medium` (fixo) |
+| `odd_hour` | Login bem-sucedido entre 22h e 6h (UTC) | Qualquer sucesso | `medium` (fixo) |
 | `honeypot_intrusion` | Sessão Cowrie com `honeypot_login` **e** ≥ 1 comando executado | ≥ 1 comando | `high` (fixo) |
 
 > Os limiares estão no SQL dentro de `src/armadillo_sentinel/detectors.py`. Horários são tratados como UTC.
@@ -76,6 +76,11 @@ docker compose exec app sentinel demo
 ```
 
 O comando `sentinel demo` importa os dois arquivos de exemplo (`data/samples/auth.log` e `data/samples/cowrie.json`), roda os detectores e imprime um resumo. Deve mostrar **9 alertas** no total (2 brute_force, 4 suspicious_ip, 1 odd_hour, 2 honeypot_intrusion).
+
+### Solução de problemas
+
+- **`password authentication failed for user "sentinel"`**: o volume do banco foi criado com outra senha do `.env`. Em ambiente de teste, rode `docker compose down -v` (apaga os dados do banco local) e suba de novo com `docker compose up -d --build`.
+- **Erro de conexão com o Docker ("cannot connect")**: abra o Docker Desktop e espere o motor iniciar.
 
 ---
 
@@ -111,7 +116,7 @@ docker compose up -d db
 pytest -q -rs
 ```
 
-No GitHub Actions o PostgreSQL sobe via `services:` e todos os testes passam (57 testes).
+No GitHub Actions o PostgreSQL sobe via `services:` e todos os testes passam.
 
 ---
 
@@ -131,7 +136,7 @@ sql/schema.sql        # Tabelas log_events, alerts, view cowrie_events
 scripts/
   gen_sample_log.py   # Gera data/samples/auth.log
   gen_cowrie_sample.py # Gera data/samples/cowrie.json
-data/samples/         # Logs de exemplo (sintéticos, ignorados pelo Git)
+data/samples/         # Logs de exemplo (sintéticos, versionados)
 docs/
   img/                # dashboard.png
   DECISIONS.md        # Decisões de arquitetura (6 decisões)

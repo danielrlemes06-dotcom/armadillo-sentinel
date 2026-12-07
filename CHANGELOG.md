@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 - 4 detectores rodando em SQL puro no PostgreSQL:
   - `brute_force`: falhas de login do mesmo IP em janela de 5 min (≥10 falhas)
   - `suspicious_ip`: IP com muitas falhas, vários usuários testados, zero logins bem-sucedidos (≥10 falhas)
-  - `odd_hour`: login bem-sucedido fora do horário comercial UTC (22h–6h)
+  - `odd_hour`: login bem-sucedido entre 22h e 6h UTC
   - `honeypot_intrusion`: sessão Cowrie com `honeypot_login` e ≥1 comando executado
 - Relatórios estatísticos com Pandas: top IPs, usuários mais visados, falhas por hora/dia, exportação CSV
 - Dashboard web (Streamlit) com métricas, gráficos Altair (tema escuro, eixos começando em zero), tabelas coloridas por severidade (🔴🟡🟢)
