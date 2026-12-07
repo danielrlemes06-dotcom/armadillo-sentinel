@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Analisador de logs SSH que detecta força bruta, IPs suspeitos, horários incomuns e invasões em honeypot Cowrie"
 readme = "README.md"
 license = {text = "MIT"}
-authors = [{name = "Daniel Lemes", email = "daniel@example.com"}]
+authors = [{name = "Daniel Lemes"}]
 keywords = ["ssh", "logs", "security", "honeypot", "cowrie", "postgresql", "streamlit", "brute-force"]
 classifiers = [
     "Development Status :: 3 - Alpha",
