@@ -1,4 +1,5 @@
-﻿from importlib.metadata import version as pkg_version
+﻿from contextlib import closing
+from importlib.metadata import version as pkg_version
 
 import altair as alt
 import pandas as pd
@@ -16,7 +17,7 @@ st.set_page_config(
 
 ALERTS_SQL = """
     SELECT severity AS severidade, alert_type AS tipo, host(source_ip) AS ip,
-           description AS descricao, created_at AS criado_em
+           description AS descricao, created_at AS calculado_em
     FROM alerts
     ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, id
 """
@@ -25,7 +26,7 @@ ALERTS_SQL = """
 @st.cache_data(ttl=30)
 def load_data():
     reports = build_reports()
-    with get_connection() as conn, conn.cursor() as cur:
+    with closing(get_connection()) as conn, conn.cursor() as cur:
         alerts = fetch_df(cur, ALERTS_SQL)
     return reports, alerts
 
@@ -94,7 +95,9 @@ else:
     # Adiciona coluna formatada com badge de severidade
     alerts_display = alerts.copy()
     alerts_display["severidade"] = alerts_display["severidade"].apply(severity_badge)
-    alerts_display["criado_em"] = alerts_display["criado_em"].apply(format_datetime_no_microseconds)
+    alerts_display["calculado_em"] = alerts_display["calculado_em"].apply(
+        format_datetime_no_microseconds
+    )
     st.dataframe(
         alerts_display,
         hide_index=True,
@@ -103,7 +106,7 @@ else:
             "tipo": st.column_config.TextColumn("Tipo"),
             "ip": st.column_config.TextColumn("IP"),
             "descricao": st.column_config.TextColumn("Descrição", width="large"),
-            "criado_em": st.column_config.TextColumn("Criado em"),
+            "calculado_em": st.column_config.TextColumn("Calculado em"),
         },
     )
 
@@ -172,8 +175,12 @@ if cowrie is not None:
     else:
         left, right = st.columns(2)
         with left:
-            st.subheader("Senhas mais tentadas")
+            st.subheader("Senhas mais tentadas (mascaradas)")
             st.dataframe(cowrie["top_senhas"], hide_index=True)
+            st.caption(
+                "As senhas são agrupadas pelo valor real, mas exibidas apenas como "
+                "máscara e fingerprint. Os dados brutos permanecem em log_events."
+            )
         with right:
             st.subheader("Comandos mais executados")
             st.dataframe(cowrie["top_comandos"], hide_index=True)

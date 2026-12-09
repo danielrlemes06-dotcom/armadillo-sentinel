@@ -1,5 +1,8 @@
 import argparse
+import sys
 from pathlib import Path
+
+import psycopg2
 
 from . import __version__
 from .db import insert_events
@@ -56,7 +59,7 @@ def _demo(data_dir: Path = Path("data/samples")):
     return total_alerts
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(prog="sentinel")
     ap.add_argument("--version", action="version", version=f"sentinel {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -75,8 +78,32 @@ def main():
 
     sub.add_parser("demo", help="Importa exemplos, roda detectores e mostra resumo (idempotente)")
 
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
+    try:
+        _run(args)
+    except FileNotFoundError as exc:
+        print(f"Erro: arquivo não encontrado: {exc.filename}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    except PermissionError as exc:
+        print(
+            f"Erro: sem permissão para ler/escrever: {exc.filename or exc}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    except OSError as exc:
+        print(f"Erro de leitura/escrita: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    except psycopg2.OperationalError as exc:
+        print(
+            "Erro: não foi possível conectar ao PostgreSQL. "
+            "Verifique se o banco está no ar e as variáveis POSTGRES_*.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+
+
+def _run(args):
     if args.command == "import":
         events = parse_file(args.path, year=args.year)
         total = insert_events(events)
@@ -105,7 +132,7 @@ def main():
             print(f"IP: {ip}")
             print(f"Severidade: {severity.upper()}")
             print(f"Descri\u00e7\u00e3o: {description}")
-            print(f"Data: {created_at}")
+            print(f"Calculado em: {created_at}")
 
     elif args.command == "report":
         # importados aqui para os outros comandos nao carregarem o pandas
