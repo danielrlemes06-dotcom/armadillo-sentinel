@@ -35,6 +35,10 @@ def insert_events(events):
         f"INSERT INTO log_events ({', '.join(COLUMNS)}) VALUES %s "
         "ON CONFLICT DO NOTHING RETURNING 1"
     )
-    with get_connection() as conn, conn.cursor() as cur:
-        inserted = execute_values(cur, sql, rows, fetch=True)
+    conn = get_connection()
+    try:
+        with conn, conn.cursor() as cur:
+            inserted = execute_values(cur, sql, rows, fetch=True)
+    finally:
+        conn.close()
     return len(inserted)
