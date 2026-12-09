@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "armadillo-sentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Analisador de logs SSH que detecta força bruta, IPs suspeitos, horários incomuns e invasões em honeypot Cowrie"
 readme = "README.md"
 license = {text = "MIT"}
@@ -25,7 +25,13 @@ classifiers = [
     "Topic :: Security",
 ]
 requires-python = ">=3.10"
-dependencies = ["pandas", "psycopg2-binary", "python-dotenv", "streamlit", "altair"]
+dependencies = [
+    "pandas>=2.0,<4",
+    "psycopg2-binary>=2.9,<3",
+    "python-dotenv>=1.0,<2",
+    "streamlit>=1.30,<2",
+    "altair>=5.5,<7",
+]
 
 [project.scripts]
 sentinel = "armadillo_sentinel.cli:main"
@@ -39,7 +45,7 @@ Issues = "https://github.com/danielrlemes06-dotcom/armadillo-sentinel/issues"
 where = ["src"]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest>=8,<10", "ruff>=0.6,<1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
