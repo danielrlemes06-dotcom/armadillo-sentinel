@@ -24,7 +24,7 @@ def detect_brute_force(cur):
                     AND CURRENT ROW
                 ) AS failures
             FROM log_events
-            WHERE event_type = 'login_failed'
+            WHERE event_type IN ('login_failed', 'invalid_user')
               AND source_ip IS NOT NULL
         )
         SELECT source_ip, MAX(failures)
@@ -54,7 +54,7 @@ def detect_suspicious_ips(cur):
             COUNT(*) AS failures,
             COUNT(DISTINCT username) AS usernames
         FROM log_events
-        WHERE event_type = 'login_failed'
+        WHERE event_type IN ('login_failed', 'invalid_user')
           AND source_ip IS NOT NULL
         GROUP BY source_ip
         HAVING COUNT(*) >= 10
@@ -137,8 +137,9 @@ def detect_honeypot_intrusions(cur):
 
 
 def run_detectors():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
+    conn = get_connection()
+    try:
+        with conn, conn.cursor() as cur:
             cur.execute("""
                 DELETE FROM alerts
                 WHERE alert_type IN (
@@ -153,6 +154,8 @@ def run_detectors():
             suspicious = detect_suspicious_ips(cur)
             odd = detect_odd_hours(cur)
             intrusion = detect_honeypot_intrusions(cur)
+    finally:
+        conn.close()
 
     return {
         "brute_force": brute,
@@ -163,7 +166,8 @@ def run_detectors():
 
 
 def list_alerts():
-    with get_connection() as conn:
+    conn = get_connection()
+    try:
         with conn.cursor() as cur:
             cur.execute("""
                 SELECT alert_type, source_ip, severity, description, created_at
@@ -178,3 +182,5 @@ def list_alerts():
                 LIMIT 50;
             """)
             return cur.fetchall()
+    finally:
+        conn.close()

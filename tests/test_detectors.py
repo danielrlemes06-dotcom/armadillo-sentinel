@@ -71,6 +71,15 @@ def test_brute_force_counts_each_ip_separately(db):
     assert run(db, detect_brute_force) == 0
 
 
+def test_brute_force_counts_invalid_user_events(db):
+    rows = [
+        (BASE + timedelta(seconds=i * 5), ATTACKER, "invalid_user", f"user{i}")
+        for i in range(10)
+    ]
+    insert(db, rows)
+    assert run(db, detect_brute_force) == 1
+
+
 def test_brute_force_ignores_successful_logins(db):
     rows = [
         (BASE + timedelta(seconds=i * 5), ATTACKER, "login_success", "maria")
@@ -107,6 +116,15 @@ def test_suspicious_ip_ignored_if_it_ever_logged_in(db):
     ]
     insert(db, rows)
     assert run(db, detect_suspicious_ips) == 0
+
+
+def test_suspicious_ip_counts_invalid_user_events(db):
+    rows = [
+        (BASE + timedelta(seconds=i * 5), ATTACKER, "invalid_user", ("a", "b", "c", "d")[i % 4])
+        for i in range(12)
+    ]
+    insert(db, rows)
+    assert run(db, detect_suspicious_ips) == 1
 
 
 def test_suspicious_ip_below_threshold(db):

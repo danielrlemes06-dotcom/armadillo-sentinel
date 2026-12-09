@@ -87,6 +87,41 @@ def test_parse_file_skips_noise(tmp_path):
     assert [e["event_type"] for e in events] == ["login_failed", "login_success"]
 
 
+INVALID = "Nov 22 10:00:00 srv01 sshd[2303]: Invalid user oracle from 203.0.113.9 port 4444"
+FAILED_FOR_INVALID = (
+    "Nov 22 10:00:02 srv01 sshd[2304]: "
+    "Failed password for invalid user oracle from 203.0.113.9 port 4444 ssh2"
+)
+
+
+def test_parse_file_collapses_redundant_invalid_user(tmp_path):
+    """Invalid user + Failed password da mesma tentativa contam uma vez so."""
+    f = tmp_path / "both.log"
+    f.write_text(f"{INVALID}\n{FAILED_FOR_INVALID}\n", encoding="utf-8")
+    events = parse_file(f, year=YEAR)
+    assert [e["event_type"] for e in events] == ["login_failed"]
+
+
+def test_parse_file_keeps_standalone_invalid_user(tmp_path):
+    """Logs que so tem 'Invalid user' continuam sendo detectados."""
+    f = tmp_path / "invalid.log"
+    f.write_text(f"{INVALID}\n", encoding="utf-8")
+    events = parse_file(f, year=YEAR)
+    assert [e["event_type"] for e in events] == ["invalid_user"]
+
+
+def test_parse_file_keeps_invalid_user_outside_duplicate_window(tmp_path):
+    f = tmp_path / "far.log"
+    f.write_text(
+        f"{INVALID}\n"
+        "Nov 22 10:00:30 srv01 sshd[2304]: "
+        "Failed password for invalid user oracle from 203.0.113.9 port 4444 ssh2\n",
+        encoding="utf-8",
+    )
+    events = parse_file(f, year=YEAR)
+    assert [e["event_type"] for e in events] == ["invalid_user", "login_failed"]
+
+
 @pytest.mark.skipif(not SAMPLE.exists(), reason="log de exemplo ausente")
 def test_sample_file_counts():
     events = parse_file(SAMPLE, year=YEAR)

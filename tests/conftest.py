@@ -39,9 +39,11 @@ def pg_schema():
 
 @pytest.fixture
 def db(pg_schema, monkeypatch):
-    # run_detectors e insert_events abrem a propria conexao: aponta para o schema de teste
+    # modulos que abrem a propria conexao apontam para o schema de teste
     monkeypatch.setattr("armadillo_sentinel.detectors.get_connection", connect_test_schema)
     monkeypatch.setattr("armadillo_sentinel.db.get_connection", connect_test_schema)
+    monkeypatch.setattr("armadillo_sentinel.reports.get_connection", connect_test_schema)
+    monkeypatch.setattr("armadillo_sentinel.cowrie_reports.get_connection", connect_test_schema)
     conn = connect_test_schema()
     conn.autocommit = True
     with conn.cursor() as cur:

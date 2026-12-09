@@ -48,6 +48,36 @@ def detect_format(path):
     return "syslog"
 
 
+# sshd pode registrar a mesma tentativa em duas linhas: "Invalid user X from IP"
+# e "Failed password for invalid user X from IP". A segunda ja representa a falha,
+# entao descartamos a primeira quando as duas estao proximas no tempo.
+DUPLICATE_WINDOW_SECONDS = 10
+
+
+def _drop_redundant_invalid_user(events):
+    failures = {}
+    for event in events:
+        if event["event_type"] == "login_failed":
+            key = (event["source_ip"], event["username"])
+            failures.setdefault(key, []).append(event["event_time"])
+
+    if not failures:
+        return events
+
+    result = []
+    for event in events:
+        if event["event_type"] == "invalid_user":
+            times = failures.get((event["source_ip"], event["username"]), ())
+            if any(
+                abs((failure - event["event_time"]).total_seconds())
+                <= DUPLICATE_WINDOW_SECONDS
+                for failure in times
+            ):
+                continue
+        result.append(event)
+    return result
+
+
 def parse_file(path, year=None, source="auth.log"):
     if detect_format(path) == "cowrie":
         return parse_cowrie_file(path)
@@ -58,4 +88,4 @@ def parse_file(path, year=None, source="auth.log"):
             event = parse_line(line, year, source)
             if event:
                 events.append(event)
-    return events
+    return _drop_redundant_invalid_user(events)

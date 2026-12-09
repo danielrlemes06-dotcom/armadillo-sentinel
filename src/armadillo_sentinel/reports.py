@@ -1,4 +1,5 @@
 import argparse
+from contextlib import closing
 from pathlib import Path
 
 import pandas as pd
@@ -8,7 +9,7 @@ from .db import get_connection
 QUERIES = {
     "resumo": """
         SELECT count(*) AS eventos,
-               count(*) FILTER (WHERE event_type = 'login_failed') AS falhas,
+               count(*) FILTER (WHERE event_type IN ('login_failed', 'invalid_user')) AS falhas,
                count(*) FILTER (WHERE event_type = 'login_success') AS sucessos,
                count(DISTINCT source_ip) AS ips_distintos,
                min(event_time) AS primeiro_evento,
@@ -22,7 +23,7 @@ QUERIES = {
                min(event_time) AS primeira,
                max(event_time) AS ultima
         FROM log_events
-        WHERE event_type = 'login_failed'
+        WHERE event_type IN ('login_failed', 'invalid_user')
         GROUP BY source_ip
         ORDER BY falhas DESC
         LIMIT 10
@@ -32,7 +33,7 @@ QUERIES = {
                count(*) AS falhas,
                count(DISTINCT source_ip) AS ips_distintos
         FROM log_events
-        WHERE event_type = 'login_failed'
+        WHERE event_type IN ('login_failed', 'invalid_user')
         GROUP BY username
         ORDER BY falhas DESC
         LIMIT 10
@@ -41,13 +42,13 @@ QUERIES = {
         SELECT EXTRACT(HOUR FROM event_time)::int AS hora,
                count(*) AS falhas
         FROM log_events
-        WHERE event_type = 'login_failed'
+        WHERE event_type IN ('login_failed', 'invalid_user')
         GROUP BY 1
         ORDER BY 1
     """,
     "eventos_por_dia": """
         SELECT event_time::date AS dia,
-               count(*) FILTER (WHERE event_type = 'login_failed') AS falhas,
+               count(*) FILTER (WHERE event_type IN ('login_failed', 'invalid_user')) AS falhas,
                count(*) FILTER (WHERE event_type = 'login_success') AS sucessos
         FROM log_events
         GROUP BY 1
@@ -78,7 +79,7 @@ def fetch_df(cur, sql):
 
 def build_reports():
     reports = {}
-    with get_connection() as conn, conn.cursor() as cur:
+    with closing(get_connection()) as conn, conn.cursor() as cur:
         cur.execute("SET TIME ZONE 'UTC'")
         for name, sql in QUERIES.items():
             reports[name] = fetch_df(cur, sql)
