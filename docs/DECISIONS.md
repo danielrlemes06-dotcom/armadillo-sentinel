@@ -1,6 +1,6 @@
 # Decisões de Arquitetura
 
-Documento curto com as 6 decisões principais do Armadillo Sentinel, cada uma com justificativa e alternativa descartada.
+Documento curto com as 8 decisões principais do Armadillo Sentinel, cada uma com justificativa e alternativa descartada.
 
 ---
 
@@ -61,3 +61,23 @@ Documento curto com as 6 decisões principais do Armadillo Sentinel, cada uma co
 **Por que:** O dashboard não tem autenticação; expor na rede local ou internet permitiria acesso não autorizado a métricas e alertas. Bind em localhost força túnel SSH/VPN para acesso remoto, que é a prática segura.
 
 **Alternativa descartada:** Bind em `0.0.0.0` com autenticação no Streamlit. Adicionaria complexidade (gestão de usuários, senhas, sessões) fora do escopo do projeto educacional.
+
+---
+
+## 7. `Invalid user` conta como falha, com deduplicação temporal
+
+**Decisão:** Eventos `invalid_user` são contabilizados como falha em `brute_force`, `suspicious_ip` e nos relatórios. Quando um `Invalid user X` e um `Failed password for invalid user X` do mesmo IP aparecem em até 10 segundos, o parser mantém apenas a linha de `Failed password`.
+
+**Por que:** Muitos logs reais registram tentativas apenas como `Invalid user`, que antes eram ignoradas pela detecção. Ao mesmo tempo, o sshd costuma emitir as duas linhas para a mesma tentativa; sem deduplicar, o número de falhas dobraria e os limiares disparariam na metade do esforço real. A janela curta cobre o par de linhas sem esconder tentativas repetidas legítimas.
+
+**Alternativa descartada:** Simplesmente adicionar `invalid_user` aos filtros SQL sem deduplicar. Geraria contagem dupla nos logs padrão do sshd e tornaria os limiares enganosos.
+
+---
+
+## 8. Senhas do honeypot mascaradas na apresentação
+
+**Decisão:** O relatório `top_senhas` agrupa pelo valor real da senha, mas o dashboard e o CSV exibem apenas uma máscara (`***`) e um fingerprint (`md5` truncado). O valor bruto continua em `log_events.raw_line`.
+
+**Por que:** Senhas capturadas por honeypot são credenciais potencialmente reutilizáveis. Exibi-las em uma demo ou exportação aumenta o risco de vazamento sem agregar valor analítico: contagem e origem ainda são visíveis, e o fingerprint permite correlacionar tentativas iguais. Quem realmente precisa do valor bruto pode consultar o banco com acesso controlado.
+
+**Alternativa descartada:** Exibir a senha em claro por padrão. Simples, porém transforma uma ferramenta de demonstração em uma fonte de credenciais expostas em screenshots, issues e CSV compartilhados.

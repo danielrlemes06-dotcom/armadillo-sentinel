@@ -30,6 +30,7 @@ Armadillo Sentinel fills that gap: imports logs, runs detectors in pure SQL, sto
 - **4 detectors** running directly in PostgreSQL: brute force, suspicious IP, odd hour, honeypot intrusion
 - **Statistical reports** with Pandas: top IPs, most targeted users, failures by hour/day, CSV export
 - **Web dashboard** (Streamlit) with metrics, charts, and severity-colored tables
+- **Honeypot passwords masked** in the dashboard and CSV (mask + fingerprint), while raw data stays in the database
 - **Docker Compose** to bring up database + app with one command
 - **Simple CLI**: `sentinel import`, `detect`, `alerts`, `report`, `demo`
 
@@ -54,12 +55,13 @@ flowchart LR
 
 | Alert | Rule | Threshold | Severity |
 |-------|------|-----------|----------|
-| `brute_force` | Failed logins from same IP in 5-min sliding window | ≥ 10 failures | `high` ≥ 20, `medium` 10–19 |
-| `suspicious_ip` | IP with many failures, multiple usernames tried, **zero** successful logins | ≥ 10 failures | `high` ≥ 4 distinct users, `medium` < 4 |
+| `brute_force` | Failed logins (including `Invalid user`) from same IP in 5-min sliding window | ≥ 10 failures | `high` ≥ 20, `medium` 10–19 |
+| `suspicious_ip` | IP with many failures (including `Invalid user`), multiple usernames tried, **zero** successful logins | ≥ 10 failures | `high` ≥ 4 distinct users, `medium` < 4 |
 | `odd_hour` | Successful login between 22:00 and 06:00 (UTC) | Any success | `medium` (fixed) |
 | `honeypot_intrusion` | Cowrie session with `honeypot_login` **and** ≥ 1 command executed | ≥ 1 command | `high` (fixed) |
 
 > Thresholds are in the SQL inside `src/armadillo_sentinel/detectors.py`. Times are treated as UTC.
+> `Invalid user` counts as a failure when there is no matching `Failed password` within 10 s, avoiding double counting the same attempt.
 
 ---
 
@@ -77,6 +79,14 @@ docker compose exec app sentinel demo
 
 The `sentinel demo` command imports both sample files (`data/samples/auth.log` and `data/samples/cowrie.json`), runs detectors, and prints a summary. Should show **9 alerts** total (2 brute_force, 4 suspicious_ip, 1 odd_hour, 2 honeypot_intrusion).
 
+To export reports as CSV:
+
+```bash
+docker compose exec app sentinel report --csv
+# files are written to /app/reports inside the container
+docker compose cp app:/app/reports ./reports
+```
+
 ### Troubleshooting
 
 - **`password authentication failed for user "sentinel"`**: the database volume was created with a different password from your `.env`. In a test setup, run `docker compose down -v` (this deletes the local database data) and start again with `docker compose up -d --build`.
@@ -91,7 +101,7 @@ The `sentinel demo` command imports both sample files (`data/samples/auth.log` a
 | `sentinel import <file> [--year YEAR]` | Import log to database (deduplicated) |
 | `sentinel detect` | Run all 4 detectors and store alerts |
 | `sentinel alerts` | List alerts ordered by severity |
-| `sentinel report [--csv]` | Show reports; `--csv` exports to `reports/` |
+| `sentinel report [--csv]` | Show reports; `--csv` exports to `reports/` (Cowrie passwords masked) |
 | `sentinel demo` | Import samples + run detectors + summary (idempotent) |
 | `sentinel --version` | Show package version |
 
@@ -101,7 +111,9 @@ The `sentinel demo` command imports both sample files (`data/samples/auth.log` a
 
 The Sentinel imports `cowrie.json` (one JSON per line) from the [Cowrie](https://github.com/cowrie/cowrie) honeypot. Format is auto-detected by the parser.
 
-In Cowrie, a "successful" login means the honeypot **accepted the attacker's password**. That's why this event becomes `honeypot_login` (not `login_success`), so it doesn't hide suspicious IPs or trigger odd-hour alerts. The dashboard shows: most tried passwords, most executed commands, and attacker sessions.
+In Cowrie, a "successful" login means the honeypot **accepted the attacker's password**. That's why this event becomes `honeypot_login` (not `login_success`), so it doesn't hide suspicious IPs or trigger odd-hour alerts. The dashboard shows: most tried passwords (masked), most executed commands, and attacker sessions.
+
+Raw passwords stay in `log_events.raw_line` for analysis, but the UI and CSV show only a mask (`***`) and a truncated `md5` fingerprint — never the plaintext value.
 
 ---
 
@@ -116,7 +128,7 @@ docker compose up -d db
 pytest -q -rs
 ```
 
-GitHub Actions spins up PostgreSQL via `services:` and all tests pass.
+GitHub Actions spins up PostgreSQL via `services:`, initializes the `public` schema from `sql/schema.sql`, and all **75 tests** pass. The `docker` job validates the image build, a CLI smoke test (`sentinel --version`), and writes to `/app/reports`.
 
 ---
 
@@ -137,9 +149,10 @@ scripts/
   gen_sample_log.py   # Generates data/samples/auth.log
   gen_cowrie_sample.py # Generates data/samples/cowrie.json
 data/samples/         # Sample logs (synthetic, committed)
+tests/                # 75 tests (parsers, detectors, reports, CLI, dashboard)
 docs/
   img/                # dashboard.png
-  DECISIONS.md        # Architecture decisions (6 decisions)
+  DECISIONS.md        # Architecture decisions (8 decisions)
 Dockerfile
 docker-compose.yml
 pyproject.toml
@@ -153,7 +166,7 @@ LICENSE               # MIT License
 ## Additional documentation
 
 - [CHANGELOG.md](CHANGELOG.md) — Version history
-- [docs/DECISIONS.md](docs/DECISIONS.md) — Architecture decisions (6 decisions with rationale)
+- [docs/DECISIONS.md](docs/DECISIONS.md) — Architecture decisions (8 decisions with rationale)
 - [SECURITY.md](SECURITY.md) — Security policy and vulnerability reporting
 
 ---
@@ -165,17 +178,29 @@ LICENSE               # MIT License
 - App container runs as **non-root user** (`sentinel`)
 - Sample data is **synthetic** (RFC 5737 documentation ranges)
 - Default password in `.env.example` is insecure — **change before use**
+- Cowrie passwords are stored in `log_events.raw_line`; the dashboard and CSV expose only a mask + fingerprint
+- When importing real logs, treat the database as sensitive data and do not share the `pgdata` volume
 
 ---
 
 ## Limitations
 
-- Syslog doesn't include year: parser uses current year (or `--year` value)
-- Log timestamps are treated as UTC, no timezone conversion
+**Log formats**
+
+- The syslog parser covers sshd's `Failed password`, `Accepted ...`, and `Invalid user ...` lines; other lines (e.g. `Connection closed`, `Disconnected`, `session opened`, `message repeated N times`) are ignored
+- When `Invalid user X` and `Failed password for invalid user X` appear within 10 s, only the second line is imported to avoid counting the same attempt twice
+- Syslog doesn't include the year: the parser uses the current year (or `--year`); the December→January rollover is not detected automatically
+- Timestamps are treated as UTC with no timezone conversion; normalize logs from other timezones before importing
+- Cowrie is read as JSON Lines; compressed or rotated files must be decompressed first
+
+**Detection and presentation**
+
 - Detector thresholds (10 failures, 5-min window, 22h–6h UTC) are hardcoded in SQL
-- `odd_hour` alert produces false positives when a legitimate admin accesses off-hours
+- `odd_hour` produces false positives when a legitimate admin accesses off-hours
 - Dashboard **has no authentication**: listens only on `127.0.0.1`, do not expose to internet
-- Alerts are recomputed on `sentinel detect`, not in real time
+- Alerts are recomputed on every `sentinel detect` (delete + insert); the **Calculated at** field reflects the last run, not the first detection
+- `sentinel report --csv` writes to `/app/reports` inside the container; use `docker compose cp` to retrieve the files
+- Dependencies use compatible version ranges, but there is no hash-locked lockfile; generate one in your environment for strict reproducibility
 
 ---
 
