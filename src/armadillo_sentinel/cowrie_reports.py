@@ -1,9 +1,15 @@
+from contextlib import closing
+
 from .db import get_connection
 from .reports import fetch_df
 
+# Senhas capturadas pelo honeypot ficam em log_events.raw_line para analise,
+# mas nao sao exibidas em claro no dashboard nem exportadas no CSV: agrupamos
+# pela senha real e devolvemos apenas mascara + fingerprint.
 QUERIES = {
     "top_senhas": """
-        SELECT password AS senha,
+        SELECT repeat('*', length(password)) AS senha_mascarada,
+               left(md5(password), 10) AS fingerprint,
                count(*) AS tentativas,
                count(DISTINCT source_ip) AS ips_distintos
         FROM cowrie_events
@@ -38,7 +44,7 @@ QUERIES = {
 }
 
 TITLES = {
-    "top_senhas": "SENHAS MAIS TENTADAS",
+    "top_senhas": "SENHAS MAIS TENTADAS (mascaradas)",
     "top_comandos": "COMANDOS MAIS EXECUTADOS",
     "sessoes": "SESSOES (as 20 com mais atividade)",
 }
@@ -46,7 +52,7 @@ TITLES = {
 
 def build_cowrie_reports():
     reports = {}
-    with get_connection() as conn, conn.cursor() as cur:
+    with closing(get_connection()) as conn, conn.cursor() as cur:
         cur.execute("SET TIME ZONE 'UTC'")
         for name, sql in QUERIES.items():
             reports[name] = fetch_df(cur, sql)
