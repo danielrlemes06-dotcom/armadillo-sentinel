@@ -18,7 +18,11 @@ COPY .streamlit ./.streamlit
 # 5. Reinstala apenas o pacote (sem deps, rápido)
 RUN pip install --no-cache-dir --no-deps -e .
 
-RUN useradd --create-home sentinel
+# 6. Cria o diretório de exportação com ownership do usuário da aplicação
+RUN useradd --create-home sentinel \
+    && mkdir -p /app/reports \
+    && chown sentinel:sentinel /app/reports
+
 USER sentinel
 
 EXPOSE 8501
